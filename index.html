@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meu Ponto</title>
 <meta name="description" content="Controle pessoal de ponto: um toque para registrar, meta de 8h24 por dia e banco de horas.">
-<meta name="theme-color" content="#0f1e34">
+<meta name="theme-color" content="#081426">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,12 +16,22 @@
 </head>
 <body>
 <main class="app">
-  <header>
-    <h1>Meu Ponto</h1>
-    <p id="todayLabel" class="muted"></p>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="#fff" stroke-width="9"/>
+        <path d="M50 28 V52 H72" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Meu <span class="gold-text">Ponto</span></h1>
+        <p id="todayLabel" class="muted"></p>
+        <p id="greeting" class="greeting" hidden>Olá</p>
+      </div>
+    </div>
+    <button type="button" id="gearBtn" class="gear-btn" aria-label="Abrir ajustes">⚙</button>
   </header>
 
-  <section class="dashboard" aria-label="Resumo de hoje">
+  <section class="dashboard view view-hoje" aria-label="Resumo de hoje">
     <div class="ring-wrap">
       <svg class="ring" viewBox="0 0 140 140" aria-hidden="true">
         <circle class="ring-bg" cx="70" cy="70" r="60"></circle>
@@ -33,21 +43,36 @@
       </div>
       <p id="ringRemain" class="ring-remain"></p>
     </div>
-    <div class="frames">
-      <div id="frameExit" class="frame"></div>
-      <div id="frameWeek" class="frame" hidden></div>
-      <div class="dots">
-        <button id="dot0" class="dot active" aria-label="Mostrar hora de sair"></button>
-        <button id="dot1" class="dot" aria-label="Mostrar gráfico da semana"></button>
-      </div>
+    <div class="exit-panel">
+      <p class="exit-label"><span aria-hidden="true">▦</span> <span id="exitLabel">Saída prevista</span></p>
+      <div id="exitTime" class="exit-time">--:--</div>
+      <p id="exitSub" class="sub"></p>
     </div>
   </section>
 
-  <p id="statusLine" class="status ok"></p>
+  <p id="statusLine" class="status ok view view-hoje"></p>
 
-  <button id="punchBtn" class="punch">TOCAR: ENTRADA</button>
+  <section id="breakCard" class="break-card view view-hoje" aria-label="Acompanhamento do intervalo"></section>
 
-  <section class="card" aria-label="Meu dia">
+  <button id="punchBtn" class="punch view view-hoje">Registrar entrada</button>
+
+  <section class="mini-cards view view-hoje" aria-label="Resumo rápido">
+    <div class="mini-card"><span class="mini-icon green-bg">✓</span>
+      <span class="mini-label">Dia atual</span><strong id="miniToday">0h00</strong></div>
+    <div class="mini-card"><span class="mini-icon">◷</span>
+      <span class="mini-label">Restante</span><strong id="miniRemain">8h24</strong></div>
+    <div class="mini-card"><span class="mini-icon">⚖</span>
+      <span class="mini-label">Banco de horas</span><strong id="bankTotal">0h00</strong>
+      <span id="bankHint" class="muted" hidden></span></div>
+  </section>
+
+  <section class="card week-card view view-hoje" aria-label="Semana">
+    <div class="card-head"><h2><span class="week-icon" aria-hidden="true">▥</span> Semana</h2>
+    <span class="muted">Meta: 42h</span></div>
+    <div id="frameWeek"></div>
+  </section>
+
+  <section class="card view view-hoje" aria-label="Meu dia">
     <h2>Meu dia</h2>
     <div class="progress-head">
       <span class="muted">Progresso do dia</span>
@@ -64,7 +89,7 @@
     <ol id="timeline" class="timeline"></ol>
   </section>
 
-  <section class="card" aria-label="Histórico">
+  <section class="card view view-historico" aria-label="Histórico" hidden>
     <div class="card-head">
       <h2>Histórico</h2>
       <button id="addDayBtn" class="small-btn">Adicionar dia</button>
@@ -72,7 +97,7 @@
     <div id="history"></div>
   </section>
 
-  <section class="card" aria-label="Configurações e backup">
+  <section class="card view view-ajustes" aria-label="Configurações e backup" hidden>
     <h2>Configurações</h2>
     <label>Horário normal de entrada
       <input type="time" id="normalStartInput">
@@ -109,6 +134,11 @@
 
   <div id="toast" class="toast" hidden></div>
 </main>
+<nav class="bottom-nav" aria-label="Navegação principal">
+  <button type="button" data-view="hoje" class="active"><span aria-hidden="true">⌂</span>Hoje</button>
+  <button type="button" data-view="historico"><span aria-hidden="true">▦</span>Histórico</button>
+  <button type="button" data-view="ajustes"><span aria-hidden="true">⚙</span>Ajustes</button>
+</nav>
 <script src="app.js"></script>
 </body>
 </html>
