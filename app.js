@@ -70,9 +70,10 @@ function breakMinutesReal(day, settings, nowMin) {
     return Math.max(settings.breakMinutes, nowMin - day.almoco_saida);
   return settings.breakMinutes;
 }
-function predictedExit(day, settings, nowMin) {
-  if (day.entrada == null) return null;
+function predictedExit(day, settings, nowMin, info) {
   if (day.saida != null) return day.saida;
+  if (info && info.plannedExit != null) return info.plannedExit;
+  if (day.entrada == null) return null;
   return day.entrada + TARGET + breakMinutesReal(day, settings, nowMin);
 }
 function returnDue(day, settings) {
@@ -157,7 +158,7 @@ function statusFor(punches, settings, today, nowMin, days) {
   }
   if (!weekend && day.entrada == null && nowMin > settings.normalStartMinutes + 15)
     return { alert: true, text: 'Faltou bater o ponto: entrada de hoje' };
-  const exit = predictedExit(day, settings, nowMin);
+  const exit = predictedExit(day, settings, nowMin, days[todayKey]);
   if (day.entrada != null && day.saida == null && exit != null && nowMin > exit + 30)
     return { alert: true, text: 'Faltou bater o ponto: saída (prevista ' + fmtClock(exit) + ')' };
   if (weekend && day.entrada == null)
@@ -169,7 +170,43 @@ function statusFor(punches, settings, today, nowMin, days) {
     KIND_LABEL[next].toLowerCase() };
 }
 
-const Core = { TARGET, WEEK_TARGET, KINDS, DAY_TYPES, LATE_REASONS, fmtClock, fmtDur, fmtSigned, dateKey,
+function hourlyRate(salary) { return salary > 0 ? salary / 210 : 0; }
+function moneyValue(minutes, salary) { return minutes / 60 * hourlyRate(salary); }
+function earlyExitPlan(bank, predicted, desired) {
+  const use = Math.max(0, predicted - desired);
+  return { use, bankAfter: bank - use, covers: bank >= use };
+}
+function monthStats(punches, days, settings, refKey) {
+  days = days || {};
+  const month = refKey.slice(0, 7);
+  const dates = [...new Set(punches.map(p => p.date))]
+    .filter(k => k.startsWith(month)).sort();
+  const reasons = {};
+  let entrySum = 0, entryCount = 0, noLate = 0, breakSum = 0, breakCount = 0;
+  for (const key of dates) {
+    const day = dayMap(punches, key);
+    if (day.entrada != null) {
+      entrySum += day.entrada; entryCount++;
+      if (day.entrada <= settings.normalStartMinutes) noLate++;
+    }
+    if (day.almoco_saida != null && day.almoco_volta != null) {
+      breakSum += day.almoco_volta - day.almoco_saida; breakCount++;
+    }
+    const info = days[key];
+    if (info && info.reason) reasons[info.reason] = (reasons[info.reason] || 0) + 1;
+  }
+  const weeks = {};
+  for (const key of dates) {
+    const wk = dateKey(mondayOf(parseDateKey(key)));
+    weeks[wk] = (weeks[wk] || 0) + workedMinutes(dayMap(punches, key), null);
+  }
+  const bestWeek = Object.values(weeks).reduce((m, v) => Math.max(m, v), 0);
+  return { reasons, avgEntry: entryCount ? Math.round(entrySum / entryCount) : null,
+    noLate, workedDays: entryCount,
+    avgBreak: breakCount ? Math.round(breakSum / breakCount) : null, bestWeek };
+}
+const Core = { TARGET, WEEK_TARGET, KINDS, DAY_TYPES, LATE_REASONS,
+  hourlyRate, moneyValue, earlyExitPlan, monthStats, fmtClock, fmtDur, fmtSigned, dateKey,
   parseDateKey, isWeekendKey, dayMap, workedMinutes, breakMinutesReal,
   predictedExit, returnDue, breakStatus, isComplete, dayBalance, bankMinutes, nextKind,
   weekDays, statusFor };
@@ -186,11 +223,11 @@ if (typeof document !== 'undefined') {
       if (raw) {
         const parsed = JSON.parse(raw);
         return { punches: parsed.punches || [], days: parsed.days || {},
-          settings: Object.assign({ breakMinutes: 90, normalStartMinutes: 480 },
+          settings: Object.assign({ breakMinutes: 90, normalStartMinutes: 480, salary: 0 },
             parsed.settings || {}) };
       }
     } catch (e) { /* começa vazio */ }
-    return { punches: [], days: {}, settings: { breakMinutes: 90, normalStartMinutes: 480 } };
+    return { punches: [], days: {}, settings: { breakMinutes: 90, normalStartMinutes: 480, salary: 0 } };
   }
   function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   function toast(msg) {
@@ -238,7 +275,7 @@ if (typeof document !== 'undefined') {
     const day = dayMap(state.punches, todayKey);
     const worked = workedMinutes(day, nowMin);
     const remain = TARGET - worked;
-    const exit = predictedExit(day, state.settings, nowMin);
+    const exit = predictedExit(day, state.settings, nowMin, state.days[todayKey]);
 
     const hour = now.getHours();
     $('greeting').textContent = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
@@ -305,6 +342,9 @@ if (typeof document !== 'undefined') {
     $('bankTotal').textContent = fmtSigned(bank);
     $('bankTotal').className = bank >= 0 ? 'pos' : 'neg';
     $('bankHint').textContent = bank > 0 ? 'horas sobrando' : bank < 0 ? 'horas faltando' : 'tudo zerado';
+    renderMoney(bank);
+    renderEarlyExit(now, todayKey, day, exit, bank);
+    renderStats(todayKey);
     renderMeuDia(now, nowMin, day, worked, remain, exit);
     renderHistory(now);
     $('normalStartInput').value = fmtClock(state.settings.normalStartMinutes);
@@ -354,6 +394,102 @@ if (typeof document !== 'undefined') {
       '<p class="break-info">ⓘ ' + (overdue
         ? 'Passou do horário (retorno era ' + fmtClock(b.due) + '). Registre quando voltar.'
         : 'Bater o ponto para retornar ao trabalho às ' + fmtClock(b.due) + '.') + '</p>';
+  }
+
+  function fmtMoney(v) {
+    return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+  function renderMoney(bank) {
+    const salary = state.settings.salary || 0;
+    $('salaryInput').value = salary || '';
+    if (!salary) {
+      $('moneyBody').innerHTML = '<p class="sub">Cadastre seu salário em Ajustes pra ver ' +
+        'quanto vale sua hora e seu banco de horas em reais.</p>';
+      return;
+    }
+    const month = dateKey(new Date()).slice(0, 7);
+    const dates = [...new Set(state.punches.map(p => p.date))]
+      .filter(k => k.startsWith(month));
+    const extraMin = dates.reduce((sum, k) =>
+      sum + Math.max(0, dayBalance(k, dayMap(state.punches, k), state.days[k])), 0);
+    $('moneyBody').innerHTML =
+      '<div class="money-grid">' +
+      '<div><span class="mini-label">Sua hora vale</span><strong>' + fmtMoney(hourlyRate(salary)) + '</strong></div>' +
+      '<div><span class="mini-label">Banco de ' + fmtSigned(bank) + ' vale</span><strong class="gold-text">' +
+        fmtMoney(moneyValue(bank, salary)) + '</strong></div>' +
+      '<div><span class="mini-label">Hora extra (50%)</span><strong>' + fmtMoney(hourlyRate(salary) * 1.5) + '</strong></div>' +
+      '<div><span class="mini-label">Extras do mês (est.)</span><strong>' +
+        fmtMoney(moneyValue(extraMin, salary) * 1.5) + '</strong></div></div>' +
+      '<p class="sub">Estimativa pelo divisor de 210h (42h/semana). Não substitui o holerite.</p>';
+  }
+  function renderEarlyExit(now, todayKey, day, exit, bank) {
+    const info = state.days[todayKey] || {};
+    const el = $('earlyBody');
+    if (info.plannedExit != null && day.saida == null) {
+      el.innerHTML = '<p class="sub">Planejado: sair às <strong class="gold-text">' +
+        fmtClock(info.plannedExit) + '</strong> hoje usando o banco. ' +
+        'A saída prevista já foi ajustada.</p>' +
+        '<button type="button" id="earlyCancelBtn" class="small-btn">Cancelar planejamento</button>';
+      $('earlyCancelBtn').addEventListener('click', () => {
+        delete state.days[todayKey].plannedExit;
+        if (!Object.keys(state.days[todayKey]).length) delete state.days[todayKey];
+        save(); render(); toast('Planejamento cancelado.');
+      });
+      return;
+    }
+    if (day.saida != null || exit == null) {
+      el.innerHTML = '<p class="sub">Seu banco é <strong>' + fmtSigned(bank) +
+        '</strong>. Planeje sair mais cedo num dia de trabalho pra usar essas horas.</p>';
+      return;
+    }
+    const options = [30, 60, 90, 120].map(off => exit - off);
+    el.innerHTML = '<p class="sub">Seu banco: <strong class="' + (bank >= 0 ? 'pos' : 'neg') +
+      '">' + fmtSigned(bank) + '</strong> · saída prevista ' + fmtClock(exit) +
+      '. Quer sair que horas hoje?</p><div class="chips">' +
+      options.map(t => {
+        const plan = earlyExitPlan(bank, exit, t);
+        return '<button type="button" class="chip early-chip" data-time="' + t + '">' +
+          fmtClock(t) + ' <small>(usa ' + fmtDur(plan.use) + ')</small></button>';
+      }).join('') + '</div><p id="earlyPreview" class="sub"></p>';
+    document.querySelectorAll('.early-chip').forEach(chip =>
+      chip.addEventListener('click', () => {
+        const t = Number(chip.dataset.time);
+        const plan = earlyExitPlan(bank, exit, t);
+        document.querySelectorAll('.early-chip').forEach(c =>
+          c.classList.toggle('selected', c === chip));
+        $('earlyPreview').innerHTML = (plan.covers
+          ? 'Usa ' + fmtDur(plan.use) + ' do banco e sobra <strong class="pos">' +
+            fmtSigned(plan.bankAfter) + '</strong>. '
+          : 'O banco não cobre: ficaria devendo <strong class="neg">' +
+            fmtDur(-plan.bankAfter) + '</strong>. ') +
+          '<button type="button" id="earlyConfirmBtn" class="small-btn primary">Planejar sair às ' +
+          fmtClock(t) + '</button>';
+        $('earlyConfirmBtn').addEventListener('click', () => {
+          state.days[todayKey] = Object.assign({}, state.days[todayKey], { plannedExit: t });
+          save(); render();
+          toast('Planejado: sair às ' + fmtClock(t) + ' hoje ✓');
+        });
+      }));
+  }
+  function renderStats(todayKey) {
+    const st = monthStats(state.punches, state.days, state.settings, todayKey);
+    const reasonRows = Object.entries(st.reasons).sort((a, b) => b[1] - a[1]);
+    const maxR = reasonRows.length ? reasonRows[0][1] : 1;
+    $('statsBody').innerHTML =
+      '<h3>Atrasos por motivo (mês)</h3>' +
+      (reasonRows.length ? reasonRows.map(([r, n]) =>
+        '<div class="stat-row"><span>' + r + '</span>' +
+        '<div class="stat-bar"><div style="width:' + (n / maxR * 100) + '%"></div></div>' +
+        '<strong>' + n + 'x</strong></div>').join('')
+        : '<p class="sub">Nenhum motivo anotado este mês.</p>') +
+      '<div class="money-grid">' +
+      '<div><span class="mini-label">Entrada média</span><strong>' +
+        (st.avgEntry != null ? fmtClock(st.avgEntry) : '—') + '</strong></div>' +
+      '<div><span class="mini-label">Melhor semana</span><strong>' + fmtDur(st.bestWeek) + '</strong></div>' +
+      '<div><span class="mini-label">Dias sem atraso</span><strong>' +
+        st.noLate + ' de ' + st.workedDays + '</strong></div>' +
+      '<div><span class="mini-label">Intervalo médio</span><strong>' +
+        (st.avgBreak != null ? fmtDur(st.avgBreak) : '—') + '</strong></div></div>';
   }
 
   function renderMeuDia(now, nowMin, day, worked, remain, exit) {
@@ -530,6 +666,12 @@ if (typeof document !== 'undefined') {
   $('breakInput').addEventListener('change', ev => {
     const v = parseInt(ev.target.value, 10);
     if (!isNaN(v) && v >= 0) { state.settings.breakMinutes = v; save(); render(); }
+  });
+
+  $('salaryInput').addEventListener('change', ev => {
+    const v = parseFloat(String(ev.target.value).replace(',', '.'));
+    state.settings.salary = isNaN(v) || v < 0 ? 0 : v;
+    save(); render();
   });
 
   $('exportBtn').addEventListener('click', () => {

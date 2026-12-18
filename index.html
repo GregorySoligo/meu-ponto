@@ -74,6 +74,16 @@
     <div id="frameWeek"></div>
   </section>
 
+  <section class="card view view-hoje" aria-label="Sair mais cedo">
+    <h2>Sair mais cedo</h2>
+    <div id="earlyBody"></div>
+  </section>
+
+  <section class="card view view-hoje" aria-label="Valor das horas">
+    <h2>Valor das horas</h2>
+    <div id="moneyBody"></div>
+  </section>
+
   <section class="card view view-hoje" aria-label="Meu dia">
     <h2>Meu dia</h2>
     <div class="progress-head">
@@ -97,6 +107,8 @@
       <button id="addDayBtn" class="small-btn">Adicionar dia</button>
     </div>
     <div id="history"></div>
+    <h2 class="backup-title">Estatísticas</h2>
+    <div id="statsBody"></div>
   </section>
 
   <section class="card view view-ajustes" aria-label="Configurações e backup" hidden>
@@ -106,6 +118,9 @@
     </label>
     <label>Intervalo (minutos)
       <input type="number" id="breakInput" min="0" max="480" step="5" inputmode="numeric">
+    </label>
+    <label>Salário mensal (R$, só pra estimativa)
+      <input type="number" id="salaryInput" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 2800">
     </label>
     <h2 class="backup-title">Backup</h2>
     <p class="muted">Os registros ficam só neste aparelho. Exporte o backup de vez em quando para não perder nada se trocar de celular.</p>
