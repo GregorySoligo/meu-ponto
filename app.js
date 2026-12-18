@@ -216,20 +216,6 @@ if (typeof document !== 'undefined') {
   }
 
   const $ = id => document.getElementById(id);
-  let frame = 0, frameTimer = null;
-  function showFrame(n) {
-    frame = n;
-    $('frameExit').hidden = n !== 0;
-    $('frameWeek').hidden = n !== 1;
-    $('dot0').classList.toggle('active', n === 0);
-    $('dot1').classList.toggle('active', n === 1);
-  }
-  function restartFrameTimer() {
-    clearInterval(frameTimer);
-    frameTimer = setInterval(() => showFrame(1 - frame), 5000);
-  }
-  $('dot0').addEventListener('click', () => { showFrame(0); restartFrameTimer(); });
-  $('dot1').addEventListener('click', () => { showFrame(1); restartFrameTimer(); });
 
   function render() {
     const now = new Date();
@@ -252,64 +238,51 @@ if (typeof document !== 'undefined') {
     $('ringFg').style.strokeDashoffset =
       String(377 * (1 - Math.min(1, worked / TARGET)));
 
-    // quadro 1: hora de sair / voltar
+    // painel direito: saída prevista (referência visual)
     const late = day.entrada != null ? day.entrada - state.settings.normalStartMinutes : 0;
-    let f1 = '';
     if (day.entrada == null) {
-      f1 = '<p class="label">ENTRADA PREVISTA</p><div class="big">' +
-        fmtClock(state.settings.normalStartMinutes) + '</div>' +
-        '<p class="label">BATER A SAÍDA ÀS</p><div class="huge">' +
-        fmtClock(state.settings.normalStartMinutes + TARGET + state.settings.breakMinutes) +
-        '</div><p class="sub">se entrar no horário normal</p>';
-    } else if (day.almoco_saida != null && day.almoco_volta == null) {
-      const due = returnDue(day, state.settings);
-      const left = due - nowMin;
-      f1 = '<p class="label">NO INTERVALO DESDE</p><div class="big">' +
-        fmtClock(day.almoco_saida) + '</div>' +
-        '<p class="label">VOLTAR ÀS (' + fmtDur(state.settings.breakMinutes) + ')</p>' +
-        '<div class="huge">' + fmtClock(due) + '</div>' +
-        '<p class="sub">' + (left >= 0 ? 'faltam ' + left + ' min de intervalo'
-          : (-left) + ' min além do intervalo') + '</p>';
+      $('exitLabel').textContent = 'Saída prevista';
+      $('exitTime').textContent = fmtClock(state.settings.normalStartMinutes + TARGET + state.settings.breakMinutes);
+      $('exitSub').textContent = 'se entrar às ' + fmtClock(state.settings.normalStartMinutes);
+    } else if (day.saida != null) {
+      $('exitLabel').textContent = 'Saída registrada';
+      $('exitTime').textContent = fmtClock(day.saida);
+      $('exitSub').textContent = 'saldo do dia ' + fmtSigned(dayBalance(todayKey, day));
     } else {
-      f1 = '<p class="label">ENTRADA</p><div class="big">' + fmtClock(day.entrada) +
-        (late > 0 ? ' <span class="late">(' + fmtDur(late) + ' atrasado)</span>' : '') +
-        '</div>' +
-        (day.almoco_saida != null
-          ? '<p class="label">INTERVALO</p><div class="big" style="font-size:26px">' +
-            fmtClock(day.almoco_saida) + ' – ' + fmtClock(day.almoco_volta) + '</div>' : '') +
-        '<p class="label">' + (day.saida != null ? 'SAÍDA REGISTRADA' : 'BATER A SAÍDA ÀS') +
-        '</p><div class="huge">' + fmtClock(exit) + '</div>' +
-        '<p class="sub">' + (day.saida != null
-          ? 'saldo do dia ' + fmtSigned(dayBalance(todayKey, day))
-          : 'pra fechar as 8h24' + (late > 0
-            ? ' · sair no horário normal deixa ' + fmtDur(late) + ' faltando no banco' : '')) +
-        '</p>';
+      $('exitLabel').textContent = 'Saída prevista';
+      $('exitTime').textContent = fmtClock(exit);
+      $('exitSub').textContent = 'entrada ' + fmtClock(day.entrada) +
+        (late > 0 ? ' · ' + fmtDur(late) + ' atrasado' : '');
     }
-    $('frameExit').innerHTML = f1;
+    $('miniToday').textContent = fmtDur(worked);
+    $('miniRemain').textContent = remain > 0 ? fmtDur(remain) : '+' + fmtDur(-remain);
 
-    // quadro 2: semana
+    // semana (gráfico da referência: azul, hoje em dourado)
     const week = weekDays(state.punches, now, nowMin);
-    const weekTotal = week.reduce((s, d) => s + d.worked, 0);
+    const weekTotal = week.reduce((sum, d) => sum + d.worked, 0);
     const maxBar = 9.5 * 60;
     $('frameWeek').innerHTML =
-      '<p class="label">SEMANA · ' + fmtDur(weekTotal) + ' de ' + fmtDur(WEEK_TARGET) + '</p>' +
-      '<div class="week-chart"><div class="meta-line" style="bottom:' +
-        (TARGET / maxBar * 100) + '%"><span>meta 8h24</span></div>' +
-      week.map(d => '<div class="bar-col">' +
-        (d.worked ? '<span class="bar-val">' + fmtDur(d.worked) + '</span>' : '') +
-        '<div class="bar ' + (d.isToday ? 'today' : d.worked >= TARGET ? 'done' : '') +
-        '" style="height:' + Math.max(3, d.worked / maxBar * 100) + '%"></div>' +
-        '<span class="bar-day">' + d.label + '</span></div>').join('') +
-      '</div><p class="sub">Banco de horas: <strong class="' +
-      (bankMinutes(state.punches) >= 0 ? 'pos' : 'neg') + '">' +
-      fmtSigned(bankMinutes(state.punches)) + '</strong></p>';
+      '<div class="week-chart ref">' + week.map(d =>
+        '<div class="bar-col"><div class="bar ' +
+        (d.isToday ? 'today' : d.worked >= TARGET ? 'done' : '') +
+        '" style="height:' + Math.max(4, d.worked / maxBar * 100) + '%"></div>' +
+        '<span class="bar-day' + (d.isToday ? ' gold-text' : '') + '">' +
+        d.label.charAt(0).toUpperCase() + d.label.slice(1) + '</span>' +
+        '<span class="bar-val' + (d.isToday ? ' gold-text' : '') + '">' +
+        (d.worked ? fmtDur(d.worked) : '-') + '</span></div>').join('') +
+      '</div><p class="sub">Total da semana: ' + fmtDur(weekTotal) + ' de ' + fmtDur(WEEK_TARGET) + '</p>';
 
     // status + botão
     const status = statusFor(state.punches, state.settings, now, nowMin);
     $('statusLine').textContent = (status.alert ? '⚠ ' : '✓ ') + status.text;
     $('statusLine').className = 'status ' + (status.alert ? 'alert' : 'ok');
     const next = nextKind(day);
-    $('punchBtn').textContent = next ? NEXT_LABEL[next] : 'Dia fechado ✓';
+    const PUNCH_SUB = { entrada: 'Comece o expediente', almoco_saida: 'Hora de descansar',
+      almoco_volta: 'Volte ao trabalho', saida: 'Feche o dia' };
+    $('punchBtn').innerHTML = next
+      ? '<span class="punch-play" aria-hidden="true">▶</span><span class="punch-texts">' +
+        '<strong>' + NEXT_LABEL[next] + '</strong><small>' + PUNCH_SUB[next] + '</small></span>'
+      : '<span class="punch-texts"><strong>Dia fechado ✓</strong><small>Bom descanso!</small></span>';
     $('punchBtn').disabled = !next;
 
     renderBreakCard(now, nowMin, day);
@@ -324,47 +297,48 @@ if (typeof document !== 'undefined') {
   }
 
   function renderBreakCard(now, nowMin, day) {
-    // intervalo que cruzou a meia-noite: relógio virou, soma um dia
     const adjNow = day.almoco_saida != null && day.almoco_volta == null &&
       nowMin < day.almoco_saida ? nowMin + 1440 : nowMin;
     const b = breakStatus(day, state.settings, adjNow);
     const el = $('breakCard');
     if (b.phase === 'before') {
       el.className = 'break-card view view-hoje';
-      el.innerHTML = '<p class="label gold">INTERVALO</p>' +
-        '<p class="break-title">Intervalo de ' + fmtDur(b.configured) + ' ainda não começou</p>' +
-        '<p class="sub">Quando sair pro intervalo, toque em “Registrar saída para intervalo” ' +
-        'e o acompanhamento aparece aqui com a contagem.</p>';
+      el.innerHTML = '<div class="break-head"><span class="break-cup" aria-hidden="true">☕</span>' +
+        '<div><p class="break-name">Intervalo</p>' +
+        '<p class="sub">Será de <strong class="gold-text">' + fmtDur(b.configured) +
+        '</strong> · ainda não começou</p></div></div>' +
+        '<p class="break-info">ⓘ Quando sair, toque em “Registrar saída para intervalo” e acompanhe aqui.</p>';
       return;
     }
     if (b.phase === 'done') {
       el.className = 'break-card view view-hoje done';
-      el.innerHTML = '<p class="label gold">INTERVALO REALIZADO</p>' +
-        '<div class="break-grid">' +
-        '<div><span class="label">INÍCIO</span><strong>' + fmtClock(b.start) + '</strong></div>' +
-        '<div><span class="label">RETORNO</span><strong>' + fmtClock(day.almoco_volta) + '</strong></div>' +
-        '<div><span class="label">DURAÇÃO</span><strong>' + fmtDur(b.realized) + '</strong></div>' +
-        '<div><span class="label">CONFIGURADO</span><strong>' + fmtDur(b.configured) + '</strong></div></div>' +
-        '<p class="sub">' + (b.diff > 0 ? fmtDur(b.diff) + ' além do configurado — a saída prevista já foi recalculada.'
-          : b.diff < 0 ? fmtDur(-b.diff) + ' a menos que o configurado. Bom retorno!'
-          : 'Certinho no tempo configurado ✓') + '</p>';
+      el.innerHTML = '<div class="break-head"><span class="break-cup" aria-hidden="true">☕</span>' +
+        '<div><p class="break-name">Intervalo</p>' +
+        '<p class="sub">Realizado: <strong class="gold-text">' + fmtDur(b.realized) +
+        '</strong> de ' + fmtDur(b.configured) + ' · ' + fmtClock(b.start) + ' – ' +
+        fmtClock(day.almoco_volta) + '</p></div>' +
+        '<div class="break-left"><span>' + (b.diff > 0 ? 'Além' : b.diff < 0 ? 'A menos' : 'Certinho') +
+        '</span><strong class="gold-text">' + (b.diff === 0 ? '✓' : fmtDur(Math.abs(b.diff))) +
+        '</strong></div></div>' +
+        '<div class="break-progress"><div style="width:100%"></div></div>' +
+        '<p class="break-info">ⓘ ' + (b.diff > 0
+          ? 'Passou do configurado — a saída prevista já foi recalculada.'
+          : 'Intervalo concluído. Bom trabalho!') + '</p>';
       return;
     }
     const overdue = b.phase === 'overdue';
     el.className = 'break-card view view-hoje ' + (overdue ? 'overdue' : 'running');
-    el.innerHTML = '<p class="label gold">INTERVALO EM ANDAMENTO</p>' +
+    el.innerHTML = '<div class="break-head"><span class="break-cup" aria-hidden="true">☕</span>' +
+      '<div><p class="break-name">Intervalo</p>' +
+      '<p class="sub">Já foram: <strong class="gold-text">' + fmtDur(b.elapsed) +
+      '</strong> de ' + fmtDur(b.configured) + ' · início ' + fmtClock(b.start) + '</p></div>' +
+      '<div class="break-left"><span>' + (overdue ? 'Excedido' : 'Faltam') + '</span>' +
+      '<strong class="' + (overdue ? 'neg' : 'gold-text') + '">' +
+      fmtDur(overdue ? b.overdue : b.remaining) + '</strong></div></div>' +
       '<div class="break-progress"><div style="width:' + b.pct + '%"></div></div>' +
-      '<div class="break-grid">' +
-      '<div><span class="label">INÍCIO</span><strong>' + fmtClock(b.start) + '</strong></div>' +
-      '<div><span class="label">JÁ TRANSCORRIDO</span><strong>' + fmtDur(b.elapsed) + '</strong></div>' +
-      '<div><span class="label">' + (overdue ? 'TEMPO EXCEDIDO' : 'TEMPO RESTANTE') + '</span>' +
-      '<strong class="' + (overdue ? 'neg' : 'pos') + '">' +
-      fmtDur(overdue ? b.overdue : b.remaining) + '</strong></div>' +
-      '<div><span class="label">RETORNO PREVISTO</span><strong>' + fmtClock(b.due) + '</strong></div></div>' +
-      '<p class="sub">Intervalo configurado: ' + fmtDur(b.configured) +
-      (overdue ? ' · passou do horário, registre o retorno quando voltar.' : '') + '</p>' +
-      '<button type="button" id="breakReturnBtn" class="break-return">Registrar retorno</button>';
-    $('breakReturnBtn').addEventListener('click', punchNow);
+      '<p class="break-info">ⓘ ' + (overdue
+        ? 'Passou do horário (retorno era ' + fmtClock(b.due) + '). Registre quando voltar.'
+        : 'Bater o ponto para retornar ao trabalho às ' + fmtClock(b.due) + '.') + '</p>';
   }
 
   function renderMeuDia(now, nowMin, day, worked, remain, exit) {
@@ -548,6 +522,8 @@ if (typeof document !== 'undefined') {
     ev.target.value = '';
   });
 
+  $('gearBtn').addEventListener('click', () =>
+    document.querySelector('.bottom-nav button[data-view="ajustes"]').click());
   document.querySelectorAll('.bottom-nav button').forEach(btn =>
     btn.addEventListener('click', () => {
       const view = btn.dataset.view;
@@ -561,7 +537,6 @@ if (typeof document !== 'undefined') {
 
   importFromHash();
   render();
-  restartFrameTimer();
   setInterval(render, 30000);
   setInterval(() => {
     const now = new Date();

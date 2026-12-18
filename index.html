@@ -17,12 +17,18 @@
 <body>
 <main class="app">
   <header class="topbar">
-    <div>
-      <p id="greeting" class="greeting">Olá</p>
-      <h1>Meu Ponto</h1>
-      <p id="todayLabel" class="muted"></p>
+    <div class="brand">
+      <svg class="brand-logo" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="#fff" stroke-width="9"/>
+        <path d="M50 28 V52 H72" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Meu <span class="gold-text">Ponto</span></h1>
+        <p id="todayLabel" class="muted"></p>
+        <p id="greeting" class="greeting" hidden>Olá</p>
+      </div>
     </div>
-    <div class="brand-mark" aria-hidden="true">◷</div>
+    <button type="button" id="gearBtn" class="gear-btn" aria-label="Abrir ajustes">⚙</button>
   </header>
 
   <section class="dashboard view view-hoje" aria-label="Resumo de hoje">
@@ -37,13 +43,10 @@
       </div>
       <p id="ringRemain" class="ring-remain"></p>
     </div>
-    <div class="frames">
-      <div id="frameExit" class="frame"></div>
-      <div id="frameWeek" class="frame" hidden></div>
-      <div class="dots">
-        <button id="dot0" class="dot active" aria-label="Mostrar hora de sair"></button>
-        <button id="dot1" class="dot" aria-label="Mostrar gráfico da semana"></button>
-      </div>
+    <div class="exit-panel">
+      <p class="exit-label"><span aria-hidden="true">▦</span> <span id="exitLabel">Saída prevista</span></p>
+      <div id="exitTime" class="exit-time">--:--</div>
+      <p id="exitSub" class="sub"></p>
     </div>
   </section>
 
@@ -53,10 +56,20 @@
 
   <button id="punchBtn" class="punch view view-hoje">Registrar entrada</button>
 
-  <section class="bank-card view view-hoje" aria-label="Banco de horas">
-    <span class="label">BANCO DE HORAS</span>
-    <strong id="bankTotal">0h00</strong>
-    <span id="bankHint" class="muted"></span>
+  <section class="mini-cards view view-hoje" aria-label="Resumo rápido">
+    <div class="mini-card"><span class="mini-icon green-bg">✓</span>
+      <span class="mini-label">Dia atual</span><strong id="miniToday">0h00</strong></div>
+    <div class="mini-card"><span class="mini-icon">◷</span>
+      <span class="mini-label">Restante</span><strong id="miniRemain">8h24</strong></div>
+    <div class="mini-card"><span class="mini-icon">⚖</span>
+      <span class="mini-label">Banco de horas</span><strong id="bankTotal">0h00</strong>
+      <span id="bankHint" class="muted" hidden></span></div>
+  </section>
+
+  <section class="card week-card view view-hoje" aria-label="Semana">
+    <div class="card-head"><h2><span class="week-icon" aria-hidden="true">▥</span> Semana</h2>
+    <span class="muted">Meta: 42h</span></div>
+    <div id="frameWeek"></div>
   </section>
 
   <section class="card view view-hoje" aria-label="Meu dia">
@@ -122,8 +135,8 @@
   <div id="toast" class="toast" hidden></div>
 </main>
 <nav class="bottom-nav" aria-label="Navegação principal">
-  <button type="button" data-view="hoje" class="active"><span aria-hidden="true">◷</span>Hoje</button>
-  <button type="button" data-view="historico"><span aria-hidden="true">☰</span>Histórico</button>
+  <button type="button" data-view="hoje" class="active"><span aria-hidden="true">⌂</span>Hoje</button>
+  <button type="button" data-view="historico"><span aria-hidden="true">▦</span>Histórico</button>
   <button type="button" data-view="ajustes"><span aria-hidden="true">⚙</span>Ajustes</button>
 </nav>
 <script src="app.js"></script>
