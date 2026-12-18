@@ -80,8 +80,9 @@
   </section>
 
   <section class="card view view-hoje" aria-label="Valor das horas">
-    <h2>Valor das horas</h2>
-    <div id="moneyBody"></div>
+    <div class="card-head"><h2>Valor das horas</h2>
+    <button type="button" id="moneyToggleBtn" class="small-btn">👁 Mostrar</button></div>
+    <div id="moneyBody" hidden></div>
   </section>
 
   <section class="card view view-hoje" aria-label="Meu dia">
@@ -120,7 +121,7 @@
       <input type="number" id="breakInput" min="0" max="480" step="5" inputmode="numeric">
     </label>
     <label>Salário mensal (R$, só pra estimativa)
-      <input type="number" id="salaryInput" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 2800">
+      <input type="password" id="salaryInput" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 2800">
     </label>
     <h2 class="backup-title">Backup</h2>
     <p class="muted">Os registros ficam só neste aparelho. Exporte o backup de vez em quando para não perder nada se trocar de celular.</p>

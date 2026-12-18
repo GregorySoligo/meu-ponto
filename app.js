@@ -223,11 +223,11 @@ if (typeof document !== 'undefined') {
       if (raw) {
         const parsed = JSON.parse(raw);
         return { punches: parsed.punches || [], days: parsed.days || {},
-          settings: Object.assign({ breakMinutes: 90, normalStartMinutes: 480, salary: 0 },
+          settings: Object.assign({ breakMinutes: 90, normalStartMinutes: 480, salary: 0, showMoney: false },
             parsed.settings || {}) };
       }
     } catch (e) { /* começa vazio */ }
-    return { punches: [], days: {}, settings: { breakMinutes: 90, normalStartMinutes: 480, salary: 0 } };
+    return { punches: [], days: {}, settings: { breakMinutes: 90, normalStartMinutes: 480, salary: 0, showMoney: false } };
   }
   function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   function toast(msg) {
@@ -400,6 +400,9 @@ if (typeof document !== 'undefined') {
     return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
   function renderMoney(bank) {
+    const show = !!state.settings.showMoney;
+    $('moneyBody').hidden = !show;
+    $('moneyToggleBtn').textContent = show ? '🙈 Ocultar' : '👁 Mostrar';
     const salary = state.settings.salary || 0;
     $('salaryInput').value = salary || '';
     if (!salary) {
@@ -668,6 +671,10 @@ if (typeof document !== 'undefined') {
     if (!isNaN(v) && v >= 0) { state.settings.breakMinutes = v; save(); render(); }
   });
 
+  $('moneyToggleBtn').addEventListener('click', () => {
+    state.settings.showMoney = !state.settings.showMoney;
+    save(); render();
+  });
   $('salaryInput').addEventListener('change', ev => {
     const v = parseFloat(String(ev.target.value).replace(',', '.'));
     state.settings.salary = isNaN(v) || v < 0 ? 0 : v;
