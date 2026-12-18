@@ -12,6 +12,12 @@ const NEXT_LABEL = {
   almoco_volta: 'Registrar retorno', saida: 'Registrar saída final'
 };
 
+const DAY_TYPES = {
+  atestado: 'Atestado médico', justificada: 'Falta justificada',
+  falta: 'Falta sem justificativa', folga: 'Folga / feriado / férias'
+};
+const LATE_REASONS = ['Trânsito', 'Ônibus atrasou', 'Médico', 'Problema pessoal', 'Outro'];
+
 /* ---------- núcleo de cálculo (testável) ---------- */
 function pad(n) { return String(n).padStart(2, '0'); }
 function fmtClock(min) {
@@ -93,14 +99,17 @@ function breakStatus(day, settings, nowMin) {
     pct: configured > 0 ? Math.min(100, elapsed / configured * 100) : 100 };
 }
 function isComplete(day) { return day.entrada != null && day.saida != null; }
-function dayBalance(key, day) {
+function dayBalance(key, day, info) {
+  if (info && info.type) return info.type === 'falta' ? -TARGET : 0;
   if (!isComplete(day)) return 0;
   const worked = workedMinutes(day, null);
   return isWeekendKey(key) ? worked : worked - TARGET;
 }
-function bankMinutes(punches) {
-  const dates = [...new Set(punches.map(p => p.date))];
-  return dates.reduce((sum, key) => sum + dayBalance(key, dayMap(punches, key)), 0);
+function bankMinutes(punches, days) {
+  days = days || {};
+  const dates = [...new Set([...punches.map(p => p.date), ...Object.keys(days)])];
+  return dates.reduce((sum, key) =>
+    sum + dayBalance(key, dayMap(punches, key), days[key]), 0);
 }
 function nextKind(day) {
   for (const k of KINDS) if (day[k] == null) return k;
@@ -124,18 +133,21 @@ function weekDays(punches, today, nowMin) {
   });
 }
 /* Alerta de toque faltando; retorna {alert, text}. */
-function statusFor(punches, settings, today, nowMin) {
+function statusFor(punches, settings, today, nowMin, days) {
+  days = days || {};
   const todayKey = dateKey(today);
   const day = dayMap(punches, todayKey);
   // dia anterior incompleto
   const prev = new Date(today); prev.setDate(today.getDate() - 1);
   while (isWeekendKey(dateKey(prev))) prev.setDate(prev.getDate() - 1);
   const prevDay = dayMap(punches, dateKey(prev));
-  if (prevDay.entrada != null && prevDay.saida == null && dateKey(prev) !== todayKey) {
+  if (prevDay.entrada != null && prevDay.saida == null && dateKey(prev) !== todayKey && !(days[dateKey(prev)] && days[dateKey(prev)].type)) {
     const label = prev.toLocaleDateString('pt-BR', { weekday: 'long' });
     return { alert: true, text: 'Faltou bater o ponto: saída de ' + label };
   }
   const weekend = isWeekendKey(todayKey);
+  if (days[todayKey] && days[todayKey].type)
+    return { alert: false, text: DAY_TYPES[days[todayKey].type] + ' · sem ponto hoje' };
   if (day.almoco_saida != null && day.almoco_volta == null) {
     const due = returnDue(day, settings);
     if (nowMin > due)
@@ -152,12 +164,12 @@ function statusFor(punches, settings, today, nowMin) {
     return { alert: false, text: 'Fim de semana · sem alerta' };
   const next = nextKind(day);
   if (!next) return { alert: false, text: 'Dia fechado · saldo ' +
-    fmtSigned(dayBalance(todayKey, day)) };
+    fmtSigned(dayBalance(todayKey, day, days[todayKey])) };
   return { alert: false, text: 'Ponto em dia · próximo toque: ' +
     KIND_LABEL[next].toLowerCase() };
 }
 
-const Core = { TARGET, WEEK_TARGET, KINDS, fmtClock, fmtDur, fmtSigned, dateKey,
+const Core = { TARGET, WEEK_TARGET, KINDS, DAY_TYPES, LATE_REASONS, fmtClock, fmtDur, fmtSigned, dateKey,
   parseDateKey, isWeekendKey, dayMap, workedMinutes, breakMinutesReal,
   predictedExit, returnDue, breakStatus, isComplete, dayBalance, bankMinutes, nextKind,
   weekDays, statusFor };
@@ -173,12 +185,12 @@ if (typeof document !== 'undefined') {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return { punches: parsed.punches || [],
+        return { punches: parsed.punches || [], days: parsed.days || {},
           settings: Object.assign({ breakMinutes: 90, normalStartMinutes: 480 },
             parsed.settings || {}) };
       }
     } catch (e) { /* começa vazio */ }
-    return { punches: [], settings: { breakMinutes: 90, normalStartMinutes: 480 } };
+    return { punches: [], days: {}, settings: { breakMinutes: 90, normalStartMinutes: 480 } };
   }
   function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   function toast(msg) {
@@ -196,6 +208,8 @@ if (typeof document !== 'undefined') {
       if (!exists) { state.punches.push({ date: p.date, kind: p.kind, minutes: p.minutes }); added++; }
     }
     if (data && data.settings) state.settings = Object.assign(state.settings, data.settings);
+    if (data && data.days) for (const k of Object.keys(data.days))
+      if (!state.days[k]) state.days[k] = data.days[k];
     state.punches.sort((a, b) => a.date.localeCompare(b.date) ||
       KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
     save();
@@ -273,7 +287,7 @@ if (typeof document !== 'undefined') {
       '</div><p class="sub">Total da semana: ' + fmtDur(weekTotal) + ' de ' + fmtDur(WEEK_TARGET) + '</p>';
 
     // status + botão
-    const status = statusFor(state.punches, state.settings, now, nowMin);
+    const status = statusFor(state.punches, state.settings, now, nowMin, state.days);
     $('statusLine').textContent = (status.alert ? '⚠ ' : '✓ ') + status.text;
     $('statusLine').className = 'status ' + (status.alert ? 'alert' : 'ok');
     const next = nextKind(day);
@@ -285,8 +299,9 @@ if (typeof document !== 'undefined') {
       : '<span class="punch-texts"><strong>Dia fechado ✓</strong><small>Bom descanso!</small></span>';
     $('punchBtn').disabled = !next;
 
+    $('absenceBtn').hidden = day.entrada != null || !!(state.days[todayKey] && state.days[todayKey].type);
     renderBreakCard(now, nowMin, day);
-    const bank = bankMinutes(state.punches);
+    const bank = bankMinutes(state.punches, state.days);
     $('bankTotal').textContent = fmtSigned(bank);
     $('bankTotal').className = bank >= 0 ? 'pos' : 'neg';
     $('bankHint').textContent = bank > 0 ? 'horas sobrando' : bank < 0 ? 'horas faltando' : 'tudo zerado';
@@ -407,7 +422,7 @@ if (typeof document !== 'undefined') {
     if (day.saida == null && day.entrada != null) events.push({ t: nowMin, name: 'Agora',
       sub: fmtDur(worked) + ' feitas · faltam ' + fmtDur(Math.max(0, remain)), color: '#ffffff' });
     if (day.saida != null) events.push({ t: day.saida, name: 'Saída',
-      sub: 'fechou o dia · saldo ' + fmtSigned(dayBalance(dateKey(now), day)), color: '#4ade80' });
+      sub: 'fechou o dia · saldo ' + fmtSigned(dayBalance(dateKey(now), day, state.days[dateKey(now)])), color: '#4ade80' });
     else if (exit != null) events.push({ t: exit, name: 'Saída prevista',
       sub: 'pra fechar as 8h24', color: '#4ade80' });
     $('timeline').innerHTML = events.length ? events.map(e =>
@@ -419,15 +434,21 @@ if (typeof document !== 'undefined') {
   }
 
   function renderHistory(now) {
-    const dates = [...new Set(state.punches.map(p => p.date))].sort().reverse();
+    const dates = [...new Set([...state.punches.map(p => p.date), ...Object.keys(state.days)])].sort().reverse();
     $('history').innerHTML = dates.length ? dates.map(key => {
       const day = dayMap(state.punches, key);
       const worked = workedMinutes(day, key === dateKey(now)
         ? now.getHours() * 60 + now.getMinutes() : null);
-      const bal = dayBalance(key, day);
+      const bal = dayBalance(key, day, state.days[key]);
       const label = parseDateKey(key).toLocaleDateString('pt-BR',
         { weekday: 'short', day: '2-digit', month: '2-digit' });
       const times = KINDS.map(k => day[k] != null ? fmtClock(day[k]) : '—').join(' · ');
+      const info = state.days[key] || {};
+      const badge = info.type ? '<span class="hd-badge">' + DAY_TYPES[info.type] + '</span>' : '';
+      const reasonLine = info.reason
+        ? '<span class="hd-reason">Motivo: ' + info.reason +
+          (info.note ? ' — ' + info.note : '') + '</span>'
+        : info.note ? '<span class="hd-reason">' + info.note + '</span>' : '';
       return '<button class="history-day" data-date="' + key + '">' +
         '<span class="hd-top"><span>' + label + '</span><span>' + fmtDur(worked) +
         (isComplete(day) ? ' · <span class="' + (bal >= 0 ? 'pos' : 'neg') + '">' +
@@ -453,6 +474,9 @@ if (typeof document !== 'undefined') {
     $('dayAlmocoSaida').value = day.almoco_saida != null ? fmtClock(day.almoco_saida) : '';
     $('dayAlmocoVolta').value = day.almoco_volta != null ? fmtClock(day.almoco_volta) : '';
     $('daySaida').value = day.saida != null ? fmtClock(day.saida) : '';
+    const info = state.days[key] || {};
+    $('dayType').value = info.type || '';
+    $('dayNote').value = [info.reason, info.note].filter(Boolean).join(' — ');
     $('dayDialog').showModal();
   }
   $('addDayBtn').addEventListener('click', () => openDayDialog(dateKey(new Date())));
@@ -460,6 +484,7 @@ if (typeof document !== 'undefined') {
   $('deleteDayBtn').addEventListener('click', () => {
     const key = $('dayDate').value || editingDate;
     state.punches = state.punches.filter(p => p.date !== key);
+    delete state.days[key];
     save(); $('dayDialog').close(); render();
     toast('Dia apagado.');
   });
@@ -476,6 +501,10 @@ if (typeof document !== 'undefined') {
       if (values[k] != null) state.punches.push({ date: key, kind: k, minutes: values[k] });
     state.punches.sort((a, b) => a.date.localeCompare(b.date) ||
       KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+    const type = $('dayType').value, note = $('dayNote').value.trim();
+    if (type || note) state.days[key] = { type: type || undefined, note };
+    else delete state.days[key];
+    if (editingDate && editingDate !== key) delete state.days[editingDate];
     save(); $('dayDialog').close(); render();
     toast('Dia salvo.');
   });
@@ -489,6 +518,8 @@ if (typeof document !== 'undefined') {
     state.punches.push({ date: key, kind: next, minutes });
     save(); render();
     toast(KIND_LABEL[next] + ' registrada às ' + fmtClock(minutes) + ' ✓');
+    if (next === 'entrada' && minutes > state.settings.normalStartMinutes)
+      openReasonDialog(key, minutes - state.settings.normalStartMinutes);
   }
   $('punchBtn').addEventListener('click', punchNow);
 
@@ -503,7 +534,7 @@ if (typeof document !== 'undefined') {
 
   $('exportBtn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(
-      { punches: state.punches, settings: state.settings }, null, 2)],
+      { punches: state.punches, days: state.days, settings: state.settings }, null, 2)],
       { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -534,6 +565,59 @@ if (typeof document !== 'undefined') {
       });
       window.scrollTo({ top: 0 });
     }));
+
+  let reasonDate = null, reasonChoice = '';
+  function openReasonDialog(key, lateMin) {
+    reasonDate = key; reasonChoice = '';
+    $('reasonTitle').textContent = fmtDur(lateMin) + ' de atraso. Quer anotar o motivo?';
+    $('reasonChips').innerHTML = LATE_REASONS.map(r =>
+      '<button type="button" class="chip" data-reason="' + r + '">' + r + '</button>').join('');
+    document.querySelectorAll('#reasonChips .chip').forEach(chip =>
+      chip.addEventListener('click', () => {
+        reasonChoice = chip.dataset.reason;
+        document.querySelectorAll('#reasonChips .chip').forEach(c =>
+          c.classList.toggle('selected', c === chip));
+      }));
+    $('reasonNote').value = '';
+    $('reasonDialog').showModal();
+  }
+  $('reasonSaveBtn').addEventListener('click', () => {
+    if (reasonDate) {
+      state.days[reasonDate] = Object.assign({}, state.days[reasonDate],
+        { reason: reasonChoice, note: $('reasonNote').value.trim() });
+      save(); render();
+      toast('Motivo salvo ✓');
+    }
+    $('reasonDialog').close();
+  });
+  $('reasonSkipBtn').addEventListener('click', () => $('reasonDialog').close());
+
+  let absenceChoice = 'atestado';
+  $('absenceBtn').addEventListener('click', () => {
+    absenceChoice = 'atestado';
+    $('absenceOptions').innerHTML = Object.keys(DAY_TYPES).map(t =>
+      '<button type="button" class="absence-opt' + (t === absenceChoice ? ' selected' : '') +
+      '" data-type="' + t + '"><strong>' + DAY_TYPES[t] + '</strong><small>' +
+      (t === 'falta' ? 'desconta 8h24 do banco' : 'não desconta do banco') +
+      '</small></button>').join('');
+    document.querySelectorAll('#absenceOptions .absence-opt').forEach(opt =>
+      opt.addEventListener('click', () => {
+        absenceChoice = opt.dataset.type;
+        document.querySelectorAll('#absenceOptions .absence-opt').forEach(o =>
+          o.classList.toggle('selected', o === opt));
+      }));
+    $('absenceNote').value = '';
+    $('absenceDialog').showModal();
+  });
+  $('absenceSaveBtn').addEventListener('click', () => {
+    const key = dateKey(new Date());
+    state.days[key] = Object.assign({}, state.days[key],
+      { type: absenceChoice, note: $('absenceNote').value.trim() });
+    save(); render();
+    $('absenceDialog').close();
+    toast(DAY_TYPES[absenceChoice] + ' registrado ✓');
+  });
+  $('absenceCancelBtn').addEventListener('click', () => $('absenceDialog').close());
 
   importFromHash();
   render();

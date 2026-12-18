@@ -1,6 +1,6 @@
 'use strict';
 /* Meu Ponto — service worker: página da rede quando online, cache offline. */
-const CACHE = 'meu-ponto-v2';
+const CACHE = 'meu-ponto-v3';
 const ASSETS = [
   './',
   'index.html',

@@ -56,6 +56,8 @@
 
   <button id="punchBtn" class="punch view view-hoje">Registrar entrada</button>
 
+  <button id="absenceBtn" class="absence-btn view view-hoje" hidden>Não vou trabalhar hoje</button>
+
   <section class="mini-cards view view-hoje" aria-label="Resumo rápido">
     <div class="mini-card"><span class="mini-icon green-bg">✓</span>
       <span class="mini-label">Dia atual</span><strong id="miniToday">0h00</strong></div>
@@ -123,6 +125,16 @@
       <label>Saída pro intervalo <input type="time" id="dayAlmocoSaida"></label>
       <label>Volta do intervalo <input type="time" id="dayAlmocoVolta"></label>
       <label>Saída <input type="time" id="daySaida"></label>
+      <label>Tipo do dia
+        <select id="dayType">
+          <option value="">Trabalhou normalmente</option>
+          <option value="atestado">Atestado médico</option>
+          <option value="justificada">Falta justificada</option>
+          <option value="falta">Falta sem justificativa</option>
+          <option value="folga">Folga / feriado / férias</option>
+        </select>
+      </label>
+      <label>Motivo / observação <input type="text" id="dayNote" placeholder="Ex.: Trânsito — acidente na avenida"></label>
       <div class="dialog-actions">
         <button type="button" id="deleteDayBtn" class="danger-btn">Apagar dia</button>
         <span class="spacer"></span>
@@ -130,6 +142,28 @@
         <button type="submit" class="small-btn primary">Salvar</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="reasonDialog">
+    <h2 id="reasonTitle">Quer anotar o motivo?</h2>
+    <div id="reasonChips" class="chips"></div>
+    <label>Detalhe (opcional) <input type="text" id="reasonNote" placeholder="Ex.: acidente na avenida"></label>
+    <div class="dialog-actions">
+      <button type="button" id="reasonSkipBtn" class="small-btn">Sem motivo</button>
+      <span class="spacer"></span>
+      <button type="button" id="reasonSaveBtn" class="small-btn primary">Salvar motivo</button>
+    </div>
+  </dialog>
+
+  <dialog id="absenceDialog">
+    <h2>Não vou trabalhar hoje</h2>
+    <div id="absenceOptions" class="absence-options"></div>
+    <label>Observação (opcional) <input type="text" id="absenceNote" placeholder="Ex.: consulta às 10h"></label>
+    <div class="dialog-actions">
+      <button type="button" id="absenceCancelBtn" class="small-btn">Cancelar</button>
+      <span class="spacer"></span>
+      <button type="button" id="absenceSaveBtn" class="small-btn primary">Registrar o dia</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
